@@ -23,7 +23,7 @@ class AgcApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AndroidContextHolder.appContext = applicationContext
-        BackendBaseUrl = "http://70.153.144.158:8080"
+        BackendBaseUrl = "http://103.155.224.225:39204"
         val info = packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA)
         info.metaData?.getString("org.unesa.agc.BACKEND_URL")?.let { BackendBaseUrl = it }
         initFirebase()

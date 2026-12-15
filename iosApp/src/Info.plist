@@ -45,6 +45,6 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>AntiGasChamber uses Bluetooth to set up Wi-Fi and MQTT credentials on a nearby gas sensor node.</string>
 	<key>BackendURL</key>
-	<string>http://70.153.144.158:8080</string>
+	<string>http://103.155.224.225:39204</string>
 </dict>
 </plist>

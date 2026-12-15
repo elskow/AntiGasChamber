@@ -36,7 +36,7 @@
             </intent-filter>
         </service>
 
-        <meta-data android:name="org.unesa.agc.BACKEND_URL" android:value="http://70.153.144.158:8080" />
+        <meta-data android:name="org.unesa.agc.BACKEND_URL" android:value="http://103.155.224.225:39204" />
     </application>
 
 </manifest>

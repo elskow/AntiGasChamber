@@ -1,5 +1,5 @@
 package org.unesa.agc
 
-var BackendBaseUrl: String = "http://70.153.144.158:8080"
+var BackendBaseUrl: String = "http://103.155.224.225:39204"
 
 expect val PushPlatform: String
