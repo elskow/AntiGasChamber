@@ -1,5 +1,24 @@
+import Foundation
 import SwiftUI
+import UIKit
 import KotlinModules
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data,
+    ) {
+        let token = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
+        AppGraphHolder.shared.updatePushToken(token: token)
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error,
+    ) {
+        NSLog("APNs registration failed: %@", error.localizedDescription)
+    }
+}
 
 struct ComposeHost: UIViewControllerRepresentable {
     let factory: () -> UIViewController
@@ -49,6 +68,8 @@ struct ContentView: View {
 
 @main
 struct iosApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
     init() {
         if let url = Bundle.main.object(forInfoDictionaryKey: "BackendURL") as? String {
             AppGraphHolder.shared.configureBackendUrl(url: url)

@@ -51,7 +51,7 @@ internal fun parseProblem(body: String): String {
         if (err is JsonObject) {
             (err["message"]?.jsonPrimitive?.contentOrNull ?: body)
         } else {
-            body
+            obj["message"]?.jsonPrimitive?.contentOrNull ?: body
         }
     } catch (_: Exception) {
         body
@@ -70,13 +70,21 @@ class AuthApi(
             setBody(json.encodeToString(LoginRequest(email, password)))
         }
         val body = bodyOf(response)
-        checkStatus(statusOf(response), body)
+        val status = statusOf(response)
+        if (status == 401) throw ApiException(status, parseProblem(body))
+        checkStatus(status, body)
         val parsed = json.decodeFromString<LoginResponse>(body)
         tokenStore.save(parsed.token)
         return parsed
     }
 
-    suspend fun register(email: String, password: String, code: String): LoginResponse {
+    suspend fun register(email: String, password: String, code: String): LoginResponse =
+        submitRegistration(email, password, code, true)
+
+    suspend fun createUser(email: String, password: String, code: String): LoginResponse =
+        submitRegistration(email, password, code, false)
+
+    private suspend fun submitRegistration(email: String, password: String, code: String, saveToken: Boolean): LoginResponse {
         val response = client.post("$baseUrl/api/v1/users") {
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(RegisterRequest(email, password, code)))
@@ -84,7 +92,7 @@ class AuthApi(
         val body = bodyOf(response)
         checkStatus(statusOf(response), body)
         val parsed = json.decodeFromString<LoginResponse>(body)
-        tokenStore.save(parsed.token)
+        if (saveToken) tokenStore.save(parsed.token)
         return parsed
     }
 }

@@ -21,6 +21,9 @@ func (s Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
 		failCode(w, r, http.StatusNotFound, "device_not_found", "device not found")
 		return
 	}
+	if s.deleteDeviceCred != nil {
+		s.deleteDeviceCred(deviceID)
+	}
 	respond(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
@@ -46,6 +49,9 @@ func (s Server) rotateDevice(w http.ResponseWriter, r *http.Request) {
 		}
 		internalError(w, r, err)
 		return
+	}
+	if s.syncDeviceCreds != nil {
+		s.syncDeviceCreds()
 	}
 	respond(w, http.StatusOK, map[string]any{
 		"deviceId": deviceID,

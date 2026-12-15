@@ -55,12 +55,14 @@ fun AppHomeScreen(graph: AppGraph) {
     val hazeState = rememberHazeState()
     val colors = AgcThemeColors.current
 
-    Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
+    Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
-            when (selectedTab) {
-                0 -> FleetScreen(graph.fleetViewModel)
-                1 -> AlertsScreen(graph.fleetViewModel)
-                else -> SettingsScreen(graph)
+            Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
+                when (selectedTab) {
+                    0 -> FleetScreen(graph.fleetViewModel)
+                    1 -> AlertsScreen(graph.fleetViewModel)
+                    else -> SettingsScreen(graph)
+                }
             }
         }
         AgcGlassTabBar(
@@ -71,7 +73,7 @@ fun AppHomeScreen(graph: AppGraph) {
             ),
             selected = selectedTab,
             onSelect = { selectedTab = it },
-            input = HazeInput.Backdrop(hazeState),
+            input = HazeInput.Sources(hazeState),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -93,7 +95,7 @@ fun AlertsScreen(viewModel: FleetViewModel) {
 
     LaunchedEffect(Unit) { viewModel.refreshAlerts() }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         AgcScreenHeader(title = "Alerts", scrollState = listState)
         when {
             viewModel.alerts.isEmpty() -> GlassStateCard(

@@ -33,16 +33,31 @@ type Injector interface {
 }
 
 type Server struct {
-	store    Store
-	login    *auth.Login
-	tokens   *auth.Token
-	provCode string
-	live     http.Handler
-	injector Injector
+	store            Store
+	login            *auth.Login
+	tokens           *auth.Token
+	provCode         string
+	live             http.Handler
+	injector         Injector
+	syncDeviceCreds  func()
+	deleteDeviceCred func(string)
 }
 
-func New(store Store, login *auth.Login, tokens *auth.Token, live http.Handler, injector Injector, provisionCode string) http.Handler {
-	s := Server{store: store, login: login, tokens: tokens, live: live, injector: injector, provCode: provisionCode}
+func New(store Store, login *auth.Login, tokens *auth.Token, live http.Handler, injector Injector, provisionCode string, syncDeviceCreds func(), deleteDeviceCred func(string)) http.Handler {
+	s := Server{
+		store:            store,
+		login:            login,
+		tokens:           tokens,
+		live:             live,
+		injector:         injector,
+		provCode:         provisionCode,
+		syncDeviceCreds:  syncDeviceCreds,
+		deleteDeviceCred: deleteDeviceCred,
+	}
+	return s.routes()
+}
+
+func (s Server) routes() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

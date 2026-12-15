@@ -55,6 +55,9 @@ class AgcApi(
     suspend fun register(email: String, password: String, code: String): LoginResponse =
         authApi.register(email, password, code)
 
+    suspend fun createUser(email: String, password: String, code: String): LoginResponse =
+        authApi.createUser(email, password, code)
+
     suspend fun registerPushToken(token: String, platform: String) = pushApi.registerToken(token, platform)
 
     suspend fun devices(): List<DeviceDto> = nodes.devices()

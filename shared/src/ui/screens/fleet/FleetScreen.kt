@@ -1,5 +1,6 @@
 package org.unesa.agc.ui.screens.fleet
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +60,7 @@ fun FleetScreen(viewModel: FleetViewModel) {
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         AgcScreenHeader(
             title = "Fleet",
             scrollState = listState,

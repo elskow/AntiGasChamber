@@ -1,4 +1,6 @@
+import Foundation
 import SwiftUI
+import UIKit
 import UserNotifications
 import KotlinModules
 
@@ -13,7 +15,7 @@ final class NotificationAlertPresenter: NSObject, AlertPresenter, UNUserNotifica
         content.title = title
         content.body = body
         content.userInfo = ["alertId": alertId, "deviceId": "", "severity": severity]
-        content.sound = severity == "ALARM" ? .defaultCritical : .default
+        content.sound = .default
         let request = UNNotificationRequest(
             identifier: alertId,
             content: content,
@@ -34,9 +36,14 @@ extension AppGraphHolder {
     static func installNotifications() {
         let presenter = NotificationAlertPresenter()
         shared.graph.alertCenter.presenterOverride = presenter
+        shared.installPushRegistration()
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            _ = granted
+            if granted {
+                DispatchQueue.main.async {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/unesa/agc/internal/dispatch"
 	"github.com/unesa/agc/internal/httpapi"
 	"github.com/unesa/agc/internal/live"
-	"github.com/unesa/agc/internal/mqtt"
+	"github.com/unesa/agc/internal/mqttclient"
 	"github.com/unesa/agc/internal/store"
 	"github.com/unesa/agc/internal/watchdog"
 )
@@ -66,11 +66,43 @@ func main() {
 		slog.Error("load device credentials", "err", err)
 		os.Exit(1)
 	}
-	if len(credentials) == 0 {
-		slog.Warn("no devices provisioned; nodes cannot connect until POST /api/v1/devices")
+	mqttClient := mqttclient.New(mqttclient.Config{
+		BrokerURL: cfg.MQTTBrokerURL,
+		Username:  cfg.BackendUser,
+		Password:  cfg.BackendPass,
+		APIBase:   cfg.MQTTRestAPI,
+		APIKey:    cfg.MQTTRestKey,
+		APISecret: cfg.MQTTRestPass,
+	})
+	creds := make([]mqttclient.Credential, len(credentials))
+	for i, c := range credentials {
+		creds[i] = mqttclient.Credential{DeviceID: c.DeviceID, Secret: c.Secret}
 	}
-	broker := mqtt.NewBroker()
-	if err := broker.Start(ctx, cfg.MQTTAddress, credentials, cfg.BackendUser, cfg.BackendPass,
+	if err := mqttClient.SyncUsers(creds); err != nil {
+		slog.Error("sync mqtt users", "err", err)
+		os.Exit(1)
+	}
+
+	syncAll := func() {
+		creds, err := db.DeviceCredentials(ctx)
+		if err != nil {
+			slog.Warn("sync mqtt users", "err", err)
+			return
+		}
+		out := make([]mqttclient.Credential, len(creds))
+		for i, c := range creds {
+			out[i] = mqttclient.Credential{DeviceID: c.DeviceID, Secret: c.Secret}
+		}
+		if err := mqttClient.SyncUsers(out); err != nil {
+			slog.Warn("sync mqtt users", "err", err)
+		}
+	}
+	deleteCred := func(deviceID string) {
+		if err := mqttClient.DeleteUser(deviceID); err != nil {
+			slog.Warn("delete mqtt user", "device", deviceID, "err", err)
+		}
+	}
+	if err := mqttClient.Start(ctx,
 		func(r alert.Reading) { pipeline.Accept(ctx, r) },
 		func(deviceID, status string) {
 			if deviceID == "" {
@@ -80,10 +112,9 @@ func main() {
 				slog.Warn("record device status", "device", deviceID, "err", err)
 			}
 		}); err != nil {
-		slog.Error("start mqtt broker", "err", err)
+		slog.Error("connect to mqtt broker", "err", err)
 		os.Exit(1)
 	}
-	defer broker.Stop()
 
 	watch := watchdog.New(db, 10*time.Second, 90*time.Second)
 	go watch.Run(ctx)
@@ -110,7 +141,7 @@ func main() {
 	}()
 	api := &http.Server{
 		Addr:              cfg.HTTPAddress,
-		Handler:           httpapi.New(db, auth.NewLogin(db, tokens), tokens, hub.Handler(tokens), pipeline, cfg.ProvisionCode),
+		Handler:           httpapi.New(db, auth.NewLogin(db, tokens), tokens, hub.Handler(tokens), pipeline, cfg.ProvisionCode, syncAll, deleteCred),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

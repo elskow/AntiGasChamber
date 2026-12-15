@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import org.unesa.agc.ui.components.AgcGlassCircle
 import org.unesa.agc.ui.components.AgcPrimaryButton
 import org.unesa.agc.ui.components.AgcTextField
+import org.unesa.agc.ui.components.clickableNoRipple
 import org.unesa.agc.ui.icons.AppTabIcons
 import org.unesa.agc.ui.theme.AgcSpacing
 import org.unesa.agc.ui.theme.AgcThemeColors
@@ -99,22 +100,12 @@ fun RegisterScreen(
             enabled = valid,
             loading = submitting,
         )
-        Spacer(Modifier.height(AgcSpacing.sm.dp))
+        Spacer(Modifier.height(AgcSpacing.lg.dp))
         Text(
             "Already have an account? Sign in instead.",
             style = AgcTypographyLight.caption1,
             color = colors.tint,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = AgcSpacing.sm.dp)
-                .let { it },
-        )
-        Spacer(Modifier.height(AgcSpacing.sm.dp))
-        AgcPrimaryButton(
-            label = "Back to sign in",
-            onClick = onBackToLogin,
-            enabled = true,
-            loading = false,
+            modifier = Modifier.clickableNoRipple(onClick = onBackToLogin),
         )
     }
 }

@@ -13,7 +13,10 @@ type Config struct {
 	TokenSecret   string `env:"AGC_TOKEN_SECRET"`
 	TokenHours    int    `env:"AGC_TOKEN_HOURS" envDefault:"24"`
 	HTTPAddress   string `env:"AGC_HTTP_ADDRESS" envDefault:":8080"`
-	MQTTAddress   string `env:"AGC_MQTT_ADDRESS" envDefault:":1883"`
+	MQTTBrokerURL string `env:"AGC_MQTT_BROKER_URL" envDefault:"tcp://127.0.0.1:1883"`
+	MQTTRestAPI   string `env:"AGC_MQTT_REST_API" envDefault:"http://127.0.0.1:18083"`
+	MQTTRestKey   string `env:"AGC_MQTT_REST_KEY"`
+	MQTTRestPass  string `env:"AGC_MQTT_REST_PASS"`
 	BackendUser   string `env:"AGC_BACKEND_USER" envDefault:"backend"`
 	BackendPass   string `env:"AGC_BACKEND_PASSWORD" envDefault:"backend-inline-dev"`
 	DatabasePath  string `env:"AGC_DATABASE" envDefault:"agc.db"`

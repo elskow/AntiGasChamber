@@ -73,5 +73,8 @@ func isInvalidToken(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "registration token is not valid") ||
 		strings.Contains(msg, "requested entity was not found") ||
-		strings.Contains(msg, "UNREGISTERED")
+		strings.Contains(msg, "UNREGISTERED") ||
+		strings.Contains(msg, "BadDeviceToken") ||
+		strings.Contains(msg, "Unregistered") ||
+		strings.Contains(msg, "DeviceTokenNotForTopic")
 }

@@ -32,26 +32,20 @@ class SessionController(private val tokenStore: TokenStore) {
     }
 
     suspend fun restore() {
-        val token = tokenStore.token() ?: return
-        val email = EmailTokenStore.lastEmail ?: return
-        state = SessionState(signedIn = true, email = email)
+        tokenStore.token() ?: return
+        state = SessionState(signedIn = true, email = tokenStore.email())
         notifyListeners()
     }
 
     suspend fun signIn(email: String) {
-        EmailTokenStore.lastEmail = email
+        tokenStore.saveEmail(email)
         state = SessionState(signedIn = true, email = email)
         notifyListeners()
     }
 
     suspend fun signOut() {
         tokenStore.clear()
-        EmailTokenStore.lastEmail = null
         state = SessionState(signedIn = false, email = null)
         notifyListeners()
     }
-}
-
-object EmailTokenStore {
-    var lastEmail: String? = null
 }

@@ -42,6 +42,9 @@ func (s Server) provisionDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.syncDeviceCreds != nil {
+		s.syncDeviceCreds()
+	}
 	respond(w, http.StatusCreated, map[string]any{
 		"deviceId": device.DeviceID,
 		"secret":   device.Secret,

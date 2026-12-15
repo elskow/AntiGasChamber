@@ -39,10 +39,10 @@ private val LightColors = AgcColors(
     statusAlarm = Color(0xFFFF3B30),
     statusOffline = Color(0xFF8E8E93),
     alarmBackground = Color(0xFF1C0A0A),
-    glassFill = Color.White.copy(alpha = 0.60f),
+    glassFill = Color.White.copy(alpha = 0.62f),
     glassStroke = Color.Black.copy(alpha = 0.05f),
     glassShadow = Color.Black.copy(alpha = 0.10f),
-    glassHighlight = Color.Black.copy(alpha = 0.06f),
+    glassHighlight = Color.White.copy(alpha = 0.62f),
 )
 
 private val DarkColors = AgcColors(

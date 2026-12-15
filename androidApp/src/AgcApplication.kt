@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.unesa.agc.data.AndroidContextHolder
 import org.unesa.agc.push.AndroidPushBridge
 import org.unesa.agc.push.AndroidPushDefaults
 import org.unesa.agc.push.AndroidNotificationPresenter
@@ -21,6 +22,7 @@ class AgcApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AndroidContextHolder.appContext = applicationContext
         BackendBaseUrl = "http://70.153.144.158:8080"
         val info = packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA)
         info.metaData?.getString("org.unesa.agc.BACKEND_URL")?.let { BackendBaseUrl = it }

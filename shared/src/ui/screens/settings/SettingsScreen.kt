@@ -1,5 +1,6 @@
 package org.unesa.agc.ui.screens.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,7 +64,7 @@ fun SettingsScreen(graph: AppGraph) {
 
     LaunchedEffect(Unit) { refreshUsers() }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         AgcScreenHeader(title = "Settings", scrollState = null)
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -192,7 +193,7 @@ fun SettingsScreen(graph: AppGraph) {
                         addUserError = null
                         scope.launch {
                             try {
-                                graph.api.register(newEmail.trim(), newPassword, newCode.trim())
+                                graph.api.createUser(newEmail.trim(), newPassword, newCode.trim())
                                 showAddUser = false
                                 refreshUsers()
                             } catch (e: Exception) {

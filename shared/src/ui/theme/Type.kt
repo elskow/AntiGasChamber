@@ -50,8 +50,8 @@ object AgcSpacing {
     const val cardInset = 16
     const val screenEdge = 16
     const val listRowMinHeight = 52
-    const val tabBarHeight = 72
-    const val tabBarClearance = 124
+    const val tabBarHeight = 64
+    const val tabBarClearance = 116
 }
 
 object AgcRadius {

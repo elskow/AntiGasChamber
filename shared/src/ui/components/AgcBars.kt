@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
-import org.unesa.agc.ui.theme.AgcRadius
 import org.unesa.agc.ui.theme.AgcSpacing
 import org.unesa.agc.ui.theme.AgcThemeColors
 import org.unesa.agc.ui.theme.AgcTypographyLight
@@ -163,7 +162,7 @@ fun AgcGlassTabBar(
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .height(AgcSpacing.tabBarHeight.dp),
-        shape = RoundedCornerShape(AgcRadius.bar.dp),
+        shape = RoundedCornerShape(percent = 50),
         input = input,
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -185,8 +184,8 @@ fun AgcGlassTabBar(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(3.dp)
-                            .background(thumbColor, RoundedCornerShape(AgcRadius.sheet.dp)),
+                            .padding(4.dp)
+                            .background(thumbColor, RoundedCornerShape(percent = 50)),
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
