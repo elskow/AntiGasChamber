@@ -8,6 +8,8 @@ import (
 
 	"github.com/unesa/agc/internal/alert"
 	"github.com/unesa/agc/internal/auth"
+	"github.com/unesa/agc/internal/mqtt"
+	"github.com/unesa/agc/internal/settings"
 	"github.com/unesa/agc/internal/store"
 )
 
@@ -25,6 +27,7 @@ type Store interface {
 	MarkAlertRead(ctx context.Context, id string) (bool, error)
 	DeleteDevice(ctx context.Context, deviceID string) (bool, error)
 	RotateDeviceSecret(ctx context.Context, deviceID string) (string, error)
+	SetDeviceCalibration(ctx context.Context, deviceID string, r0, slope, intercept float64) (bool, error)
 	DeletePushToken(ctx context.Context, token string) error
 }
 
@@ -32,29 +35,49 @@ type Injector interface {
 	Accept(ctx context.Context, r alert.Reading)
 }
 
+type MQTTEndpoint struct {
+	Host string
+	Port int
+}
+
 type Server struct {
 	store            Store
 	login            *auth.Login
 	tokens           *auth.Token
-	provCode         string
 	live             http.Handler
 	injector         Injector
-	syncDeviceCreds  func()
-	deleteDeviceCred func(string)
+	mqttEndpoint     MQTTEndpoint
+	settings         *settings.Manager
+	syncDeviceConfig func(deviceID string, present bool)
 }
 
-func New(store Store, login *auth.Login, tokens *auth.Token, live http.Handler, injector Injector, provisionCode string, syncDeviceCreds func(), deleteDeviceCred func(string)) http.Handler {
+func New(store Store, login *auth.Login, tokens *auth.Token, live http.Handler, injector Injector, mqttEndpoint MQTTEndpoint, settingsManager *settings.Manager, syncDeviceConfig func(deviceID string, present bool)) http.Handler {
 	s := Server{
 		store:            store,
 		login:            login,
 		tokens:           tokens,
 		live:             live,
 		injector:         injector,
-		provCode:         provisionCode,
-		syncDeviceCreds:  syncDeviceCreds,
-		deleteDeviceCred: deleteDeviceCred,
+		mqttEndpoint:     mqttEndpoint,
+		settings:         settingsManager,
+		syncDeviceConfig: syncDeviceConfig,
 	}
 	return s.routes()
+}
+
+func (s Server) reportDeviceConfig(deviceID string, present bool) {
+	if s.syncDeviceConfig != nil {
+		s.syncDeviceConfig(deviceID, present)
+	}
+}
+
+func (s Server) mqttInfo(deviceID string) map[string]any {
+	return map[string]any{
+		"host":     s.mqttEndpoint.Host,
+		"port":     s.mqttEndpoint.Port,
+		"username": deviceID,
+		"topic":    mqtt.TelemetryTopic(deviceID),
+	}
 }
 
 func (s Server) routes() http.Handler {
@@ -74,8 +97,11 @@ func (s Server) routes() http.Handler {
 	protected.HandleFunc("POST /api/v1/devices/{deviceID}/test-reading", s.testReading)
 	protected.HandleFunc("DELETE /api/v1/devices/{deviceID}", s.deleteDevice)
 	protected.HandleFunc("POST /api/v1/devices/{deviceID}/rotate", s.rotateDevice)
+	protected.HandleFunc("PUT /api/v1/devices/{deviceID}/calibration", s.updateCalibration)
 	protected.HandleFunc("GET /api/v1/alerts", s.alerts)
 	protected.HandleFunc("POST /api/v1/push-tokens", s.registerToken)
+	protected.HandleFunc("GET /api/v1/settings", s.getSettings)
+	protected.HandleFunc("PUT /api/v1/settings", s.updateSettings)
 	protected.HandleFunc("GET /api/v1/users", s.listUsers)
 	protected.HandleFunc("DELETE /api/v1/users/{userID}", s.deleteUser)
 	protected.HandleFunc("PATCH /api/v1/users/{userID}/password", s.resetPassword)
@@ -92,6 +118,7 @@ func (s Server) routes() http.Handler {
 	})))
 	root.Handle("/api/", problemMiddleware(mux))
 	root.Handle("/healthz", problemMiddleware(mux))
+	root.Handle("/ws", problemMiddleware(mux))
 	return RequestID(root)
 }
 

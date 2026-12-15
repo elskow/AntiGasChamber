@@ -52,11 +52,11 @@ class AgcApi(
 
     suspend fun login(email: String, password: String): LoginResponse = authApi.login(email, password)
 
-    suspend fun register(email: String, password: String, code: String): LoginResponse =
-        authApi.register(email, password, code)
+    suspend fun register(email: String, password: String): LoginResponse =
+        authApi.register(email, password)
 
-    suspend fun createUser(email: String, password: String, code: String): LoginResponse =
-        authApi.createUser(email, password, code)
+    suspend fun createUser(email: String, password: String): LoginResponse =
+        authApi.createUser(email, password)
 
     suspend fun registerPushToken(token: String, platform: String) = pushApi.registerToken(token, platform)
 
@@ -75,9 +75,16 @@ class AgcApi(
 
     suspend fun rotateDevice(deviceId: String): ProvisionDeviceResponse = nodes.rotateDevice(deviceId)
 
+    suspend fun updateDeviceCalibration(deviceId: String, calibration: DeviceCalibrationDto): DeviceCalibrationDto =
+        nodes.updateCalibration(deviceId, calibration)
+
     suspend fun users(): UsersResponse = nodes.users()
 
     suspend fun deleteUser(userId: Long) = nodes.deleteUser(userId)
 
     suspend fun changeUserPassword(userId: Long, password: String) = nodes.changeUserPassword(userId, password)
+
+    suspend fun settings(): SettingsDto = nodes.settings()
+
+    suspend fun updateSettings(settings: SettingsDto): SettingsDto = nodes.updateSettings(settings)
 }

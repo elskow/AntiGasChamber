@@ -71,7 +71,6 @@ func respondProblem(w http.ResponseWriter, p problem) {
 	}
 }
 
-// problemMiddleware converts panics and unmatched routes into the envelope.
 func problemMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 	"github.com/unesa/agc/internal/dispatch"
 	"github.com/unesa/agc/internal/httpapi"
 	"github.com/unesa/agc/internal/live"
-	"github.com/unesa/agc/internal/mqttclient"
+	"github.com/unesa/agc/internal/mqtt"
+	"github.com/unesa/agc/internal/settings"
 	"github.com/unesa/agc/internal/store"
 	"github.com/unesa/agc/internal/watchdog"
+	"github.com/unesa/agc/internal/webui"
 )
 
 func main() {
@@ -46,13 +49,16 @@ func main() {
 	}
 	tokens := auth.NewToken([]byte(cfg.TokenSecret), cfg.TokenTTL())
 
-	hub := live.NewHub()
-	engineCfg := alert.DefaultConfig()
-	if cfg.MinAlertInterval > 0 {
-		engineCfg.MinAlertInterval = cfg.MinAlertInterval
+	settingsManager, err := settings.Load(ctx, db, settings.Defaults())
+	if err != nil {
+		slog.Error("load settings", "err", err)
+		os.Exit(1)
 	}
-	engine := alert.NewEngine(db, engineCfg)
-	notifier := dispatch.NewWithDeleter(cfg, db, db)
+
+	hub := live.NewHub()
+	initialSettings := settingsManager.Get()
+	engine := alert.NewEngine(db, alertConfig(initialSettings))
+	notifier := dispatch.New(initialSettings, db, db)
 	engine.OnAlert(func(e alert.Event) {
 		hub.BroadcastAlert(e)
 		if err := notifier.Send(ctx, e); err != nil {
@@ -61,48 +67,8 @@ func main() {
 	})
 	pipeline := alert.NewPipeline(db, engine, hub)
 
-	credentials, err := db.DeviceCredentials(ctx)
-	if err != nil {
-		slog.Error("load device credentials", "err", err)
-		os.Exit(1)
-	}
-	mqttClient := mqttclient.New(mqttclient.Config{
-		BrokerURL: cfg.MQTTBrokerURL,
-		Username:  cfg.BackendUser,
-		Password:  cfg.BackendPass,
-		APIBase:   cfg.MQTTRestAPI,
-		APIKey:    cfg.MQTTRestKey,
-		APISecret: cfg.MQTTRestPass,
-	})
-	creds := make([]mqttclient.Credential, len(credentials))
-	for i, c := range credentials {
-		creds[i] = mqttclient.Credential{DeviceID: c.DeviceID, Secret: c.Secret}
-	}
-	if err := mqttClient.SyncUsers(creds); err != nil {
-		slog.Error("sync mqtt users", "err", err)
-		os.Exit(1)
-	}
-
-	syncAll := func() {
-		creds, err := db.DeviceCredentials(ctx)
-		if err != nil {
-			slog.Warn("sync mqtt users", "err", err)
-			return
-		}
-		out := make([]mqttclient.Credential, len(creds))
-		for i, c := range creds {
-			out[i] = mqttclient.Credential{DeviceID: c.DeviceID, Secret: c.Secret}
-		}
-		if err := mqttClient.SyncUsers(out); err != nil {
-			slog.Warn("sync mqtt users", "err", err)
-		}
-	}
-	deleteCred := func(deviceID string) {
-		if err := mqttClient.DeleteUser(deviceID); err != nil {
-			slog.Warn("delete mqtt user", "device", deviceID, "err", err)
-		}
-	}
-	if err := mqttClient.Start(ctx,
+	broker := mqtt.NewBroker(db)
+	if err := broker.Start(cfg.MQTTListenAddress,
 		func(r alert.Reading) { pipeline.Accept(ctx, r) },
 		func(deviceID, status string) {
 			if deviceID == "" {
@@ -112,11 +78,59 @@ func main() {
 				slog.Warn("record device status", "device", deviceID, "err", err)
 			}
 		}); err != nil {
-		slog.Error("connect to mqtt broker", "err", err)
+		slog.Error("start embedded mqtt broker", "err", err)
 		os.Exit(1)
 	}
+	defer broker.Stop()
 
-	watch := watchdog.New(db, 10*time.Second, 90*time.Second)
+	nodeConfig := func(s settings.Settings, r0, slope, intercept float64) mqtt.NodeConfig {
+		return mqtt.NodeConfig{
+			AlarmPPM:      s.AlarmPPM,
+			ClearPPM:      s.WarningPPM - s.ClearMarginPPM,
+			Confirmations: s.Confirmations,
+			R0:            r0,
+			Slope:         slope,
+			Intercept:     intercept,
+		}
+	}
+	publishAllConfigs := func(s settings.Settings) {
+		devices, err := db.Devices(ctx)
+		if err != nil {
+			slog.Warn("list devices for config sync", "err", err)
+			return
+		}
+		for _, device := range devices {
+			if err := broker.PublishConfig(device.DeviceID, nodeConfig(s, device.R0, device.Slope, device.Intercept)); err != nil {
+				slog.Warn("publish node config", "device", device.DeviceID, "err", err)
+			}
+		}
+	}
+	publishAllConfigs(initialSettings)
+	settingsManager.OnChange(func(next settings.Settings) {
+		engine.UpdateConfig(alertConfig(next))
+		notifier.UpdateSettings(next)
+		publishAllConfigs(next)
+	})
+	syncDeviceConfig := func(deviceID string, present bool) {
+		if present {
+			r0, slope, intercept, err := db.DeviceCalibration(ctx, deviceID)
+			if err != nil {
+				slog.Warn("load device calibration", "device", deviceID, "err", err)
+				return
+			}
+			if err := broker.PublishConfig(deviceID, nodeConfig(settingsManager.Get(), r0, slope, intercept)); err != nil {
+				slog.Warn("publish node config", "device", deviceID, "err", err)
+			}
+			return
+		}
+		if err := broker.ClearConfig(deviceID); err != nil {
+			slog.Warn("clear node config", "device", deviceID, "err", err)
+		}
+	}
+
+	watch := watchdog.NewDynamic(db, 10*time.Second, func() time.Duration {
+		return settingsManager.Get().OfflineTimeout()
+	})
 	go watch.Run(ctx)
 
 	go func() {
@@ -127,7 +141,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				cutoff := time.Now().Add(-cfg.ReadingRetention)
+				cutoff := time.Now().Add(-settingsManager.Get().ReadingRetention())
 				n, err := db.PruneReadings(ctx, cutoff)
 				if err != nil {
 					slog.Warn("prune readings", "err", err)
@@ -139,9 +153,27 @@ func main() {
 			}
 		}
 	}()
+	webConsole, err := webui.Handler()
+	if err != nil {
+		slog.Error("load web console", "err", err)
+		os.Exit(1)
+	}
+	mqttHost, mqttPort := cfg.PublicMQTT()
+	apiHandler := httpapi.New(db, auth.NewLogin(db, tokens), tokens, hub.Handler(tokens), pipeline, httpapi.MQTTEndpoint{Host: mqttHost, Port: mqttPort}, settingsManager, syncDeviceConfig)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/ws" || r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+			apiHandler.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			apiHandler.ServeHTTP(w, r)
+			return
+		}
+		webConsole.ServeHTTP(w, r)
+	})
 	api := &http.Server{
 		Addr:              cfg.HTTPAddress,
-		Handler:           httpapi.New(db, auth.NewLogin(db, tokens), tokens, hub.Handler(tokens), pipeline, cfg.ProvisionCode, syncAll, deleteCred),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -158,5 +190,15 @@ func main() {
 	defer cancel()
 	if err := api.Shutdown(shutdownCtx); err != nil {
 		slog.Error("http shutdown", "err", err)
+	}
+}
+
+func alertConfig(s settings.Settings) alert.Config {
+	return alert.Config{
+		WarningPPM:       s.WarningPPM,
+		AlarmPPM:         s.AlarmPPM,
+		ClearMarginPPM:   s.ClearMarginPPM,
+		Confirmations:    s.Confirmations,
+		MinAlertInterval: s.MinAlertInterval(),
 	}
 }

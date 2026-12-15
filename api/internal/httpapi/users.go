@@ -15,13 +15,8 @@ func (s Server) registerHandler() http.HandlerFunc {
 		var req struct {
 			Email    string `json:"email"`
 			Password string `json:"password"`
-			Code     string `json:"code"`
 		}
 		if !decode(w, r, &req) {
-			return
-		}
-		if s.provCode != "" && req.Code != s.provCode {
-			failCode(w, r, http.StatusForbidden, "invalid_provision_code", "invalid provision code")
 			return
 		}
 		if !strings.Contains(req.Email, "@") {

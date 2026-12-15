@@ -67,8 +67,8 @@ class AppGraph(
         registerPushIfNeeded()
     }
 
-    suspend fun register(email: String, password: String, code: String) {
-        api.register(email, password, code)
+    suspend fun register(email: String, password: String) {
+        api.register(email, password)
         session.signIn(email)
         registerPushIfNeeded()
     }

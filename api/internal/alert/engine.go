@@ -112,6 +112,12 @@ func (e *Engine) OnAlert(fn func(Event)) {
 	e.onAlert = fn
 }
 
+func (e *Engine) UpdateConfig(cfg Config) {
+	e.mu.Lock()
+	e.cfg = cfg
+	e.mu.Unlock()
+}
+
 func (e *Engine) Observe(ctx context.Context, r Reading) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()

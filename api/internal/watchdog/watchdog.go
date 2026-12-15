@@ -14,10 +14,14 @@ type LastSeenSource interface {
 type Watchdog struct {
 	source  LastSeenSource
 	every   time.Duration
-	allowed time.Duration
+	allowed func() time.Duration
 }
 
 func New(source LastSeenSource, every, allowed time.Duration) *Watchdog {
+	return NewDynamic(source, every, func() time.Duration { return allowed })
+}
+
+func NewDynamic(source LastSeenSource, every time.Duration, allowed func() time.Duration) *Watchdog {
 	return &Watchdog{source: source, every: every, allowed: allowed}
 }
 
@@ -29,7 +33,7 @@ func (w *Watchdog) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			stale, err := w.source.StaleDevices(ctx, time.Now().Add(-w.allowed))
+			stale, err := w.source.StaleDevices(ctx, time.Now().Add(-w.allowed()))
 			if err != nil {
 				slog.Warn("offline scan", "err", err)
 				return

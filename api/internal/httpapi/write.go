@@ -1,11 +1,12 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/unesa/agc/internal/alert"
 	"github.com/unesa/agc/internal/auth"
-	"github.com/unesa/agc/internal/mqtt"
+	"github.com/unesa/agc/internal/store"
 )
 
 func (s Server) loginHandler() http.HandlerFunc {
@@ -38,20 +39,19 @@ func (s Server) provisionDevice(w http.ResponseWriter, r *http.Request) {
 
 	device, err := s.store.ProvisionDevice(r.Context(), req.DeviceID)
 	if err != nil {
+		if errors.Is(err, store.ErrDeviceExists) {
+			failCode(w, r, http.StatusConflict, "device_exists", "device already exists")
+			return
+		}
 		internalError(w, r, err)
 		return
 	}
 
-	if s.syncDeviceCreds != nil {
-		s.syncDeviceCreds()
-	}
+	s.reportDeviceConfig(device.DeviceID, true)
 	respond(w, http.StatusCreated, map[string]any{
 		"deviceId": device.DeviceID,
 		"secret":   device.Secret,
-		"mqtt": map[string]string{
-			"username": device.DeviceID,
-			"topic":    mqtt.TelemetryTopic(device.DeviceID),
-		},
+		"mqtt":     s.mqttInfo(device.DeviceID),
 	})
 }
 

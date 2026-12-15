@@ -6,6 +6,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.patch
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.unesa.agc.data.AlertDto
 import org.unesa.agc.data.ApiException
+import org.unesa.agc.data.DeviceCalibrationDto
 import org.unesa.agc.data.DeviceDto
 import org.unesa.agc.data.LoginRequest
 import org.unesa.agc.data.LoginResponse
@@ -32,6 +34,7 @@ import org.unesa.agc.data.ProvisionDeviceResponse
 import org.unesa.agc.data.RegisterRequest
 import org.unesa.agc.data.PushTokenRequest
 import org.unesa.agc.data.ReadingDto
+import org.unesa.agc.data.SettingsDto
 import org.unesa.agc.data.TokenStore
 import org.unesa.agc.data.UnauthorizedException
 
@@ -78,16 +81,16 @@ class AuthApi(
         return parsed
     }
 
-    suspend fun register(email: String, password: String, code: String): LoginResponse =
-        submitRegistration(email, password, code, true)
+    suspend fun register(email: String, password: String): LoginResponse =
+        submitRegistration(email, password, true)
 
-    suspend fun createUser(email: String, password: String, code: String): LoginResponse =
-        submitRegistration(email, password, code, false)
+    suspend fun createUser(email: String, password: String): LoginResponse =
+        submitRegistration(email, password, false)
 
-    private suspend fun submitRegistration(email: String, password: String, code: String, saveToken: Boolean): LoginResponse {
+    private suspend fun submitRegistration(email: String, password: String, saveToken: Boolean): LoginResponse {
         val response = client.post("$baseUrl/api/v1/users") {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(RegisterRequest(email, password, code)))
+            setBody(json.encodeToString(RegisterRequest(email, password)))
         }
         val body = bodyOf(response)
         checkStatus(statusOf(response), body)
@@ -141,6 +144,9 @@ class AgcClient(
     suspend fun rotateDevice(deviceId: String): ProvisionDeviceResponse =
         post("devices/$deviceId/rotate", Unit)
 
+    suspend fun updateCalibration(deviceId: String, calibration: DeviceCalibrationDto): DeviceCalibrationDto =
+        put("devices/$deviceId/calibration", calibration)
+
     suspend fun markAlertRead(alertId: String): StatusResponse =
         post("alerts/$alertId/read", Unit)
 
@@ -150,6 +156,10 @@ class AgcClient(
 
     suspend fun changeUserPassword(userId: Long, password: String): StatusResponse =
         patch("users/$userId/password", PasswordChangeRequest(password))
+
+    suspend fun settings(): SettingsDto = get("settings")
+
+    suspend fun updateSettings(settings: SettingsDto): SettingsDto = put("settings", settings)
 
     private suspend inline fun <reified T> delete(path: String): T {
         val token = tokenStore.token() ?: throw UnauthorizedException()
@@ -186,6 +196,18 @@ class AgcClient(
     private suspend inline fun <reified TReq, reified TRes> post(path: String, payload: TReq): TRes {
         val token = tokenStore.token() ?: throw UnauthorizedException()
         val response = client.post("$baseUrl/api/v1/$path") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(payload))
+        }
+        val body = bodyOf(response)
+        checkStatus(statusOf(response), body)
+        return json.decodeFromString(body)
+    }
+
+    private suspend inline fun <reified TReq, reified TRes> put(path: String, payload: TReq): TRes {
+        val token = tokenStore.token() ?: throw UnauthorizedException()
+        val response = client.put("$baseUrl/api/v1/$path") {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(payload))

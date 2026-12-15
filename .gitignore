@@ -10,7 +10,11 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 xcuserdata
 api/agc.db
+*.db-shm
+*.db-wal
 .env
 api/.env
 google-services.json
 sa.json
+node_modules/
+dist/

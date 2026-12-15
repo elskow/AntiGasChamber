@@ -22,12 +22,12 @@ fun AuthGate(graph: AppGraph) {
         RegisterScreen(
             error = error,
             submitting = submitting,
-            onRegister = { email, password, code ->
+            onRegister = { email, password ->
                 submitting = true
                 error = null
                 scope.launch {
                     try {
-                        graph.register(email, password, code)
+                        graph.register(email, password)
                     } catch (e: ApiException) {
                         error = "${e.status}:${e.message ?: "registration failed"}"
                     } catch (e: Exception) {

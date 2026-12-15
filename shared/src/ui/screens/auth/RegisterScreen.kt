@@ -33,15 +33,14 @@ import org.unesa.agc.ui.theme.AgcTypographyLight
 fun RegisterScreen(
     error: String?,
     submitting: Boolean,
-    onRegister: (email: String, password: String, code: String) -> Unit,
+    onRegister: (email: String, password: String) -> Unit,
     onBackToLogin: () -> Unit,
 ) {
     val colors = AgcThemeColors.current
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
 
-    val valid = email.contains("@") && password.length >= 8 && code.isNotBlank()
+    val valid = email.contains("@") && password.length >= 8
 
     Column(
         modifier = Modifier
@@ -69,7 +68,7 @@ fun RegisterScreen(
         )
         Spacer(Modifier.height(AgcSpacing.xs.dp))
         Text(
-            "Ask your administrator for the provisioning code.",
+            "Use your email and a password with at least 8 characters.",
             style = AgcTypographyLight.subheadline,
             color = colors.secondaryLabel,
         )
@@ -77,13 +76,10 @@ fun RegisterScreen(
         AgcTextField(value = email, onValueChange = { email = it }, label = "Email")
         Spacer(Modifier.height(AgcSpacing.md.dp))
         AgcTextField(value = password, onValueChange = { password = it }, label = "Password (min 8 characters)", secure = true)
-        Spacer(Modifier.height(AgcSpacing.md.dp))
-        AgcTextField(value = code, onValueChange = { code = it }, label = "Provisioning code", secure = true)
         if (error != null) {
             Spacer(Modifier.height(AgcSpacing.md.dp))
             Text(
                 when {
-                    error.startsWith("403:") -> "Wrong provisioning code."
                     error.startsWith("409:") -> "An account with this email already exists."
                     error.startsWith("400:") -> "Check your email and password (min 8 characters)."
                     else -> error?.substringAfter(':') ?: error
@@ -96,7 +92,7 @@ fun RegisterScreen(
         Spacer(Modifier.height(AgcSpacing.lg.dp))
         AgcPrimaryButton(
             label = "Create account",
-            onClick = { if (valid) onRegister(email.trim(), password, code.trim()) },
+            onClick = { if (valid) onRegister(email.trim(), password) },
             enabled = valid,
             loading = submitting,
         )

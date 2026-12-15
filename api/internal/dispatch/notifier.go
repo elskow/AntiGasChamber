@@ -4,9 +4,10 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"github.com/unesa/agc/internal/alert"
-	"github.com/unesa/agc/internal/config"
+	"github.com/unesa/agc/internal/settings"
 )
 
 type PushTarget struct {
@@ -28,24 +29,32 @@ type sender interface {
 }
 
 type Notifier struct {
+	mu      sync.RWMutex
 	tokens  TokenSource
 	senders map[string]sender
 	deleter TokenDeleter
 }
 
-func New(cfg config.Config, tokens TokenSource) *Notifier {
-	return NewWithDeleter(cfg, tokens, nil)
-}
-
-func NewWithDeleter(cfg config.Config, tokens TokenSource, deleter TokenDeleter) *Notifier {
+func New(cfg settings.Settings, tokens TokenSource, deleter TokenDeleter) *Notifier {
 	return &Notifier{
 		tokens:  tokens,
 		deleter: deleter,
-		senders: map[string]sender{
-			"android": newAndroidSender(cfg.FCMProjectID),
-			"ios":     newIOSSender(cfg),
-		},
+		senders: sendersFromSettings(cfg),
 	}
+}
+
+func sendersFromSettings(cfg settings.Settings) map[string]sender {
+	return map[string]sender{
+		"android": newAndroidSender(cfg.FCMProjectID),
+		"ios":     newIOSSender(cfg),
+	}
+}
+
+func (n *Notifier) UpdateSettings(cfg settings.Settings) {
+	senders := sendersFromSettings(cfg)
+	n.mu.Lock()
+	n.senders = senders
+	n.mu.Unlock()
 }
 
 func (n *Notifier) Send(ctx context.Context, e alert.Event) error {
@@ -54,8 +63,16 @@ func (n *Notifier) Send(ctx context.Context, e alert.Event) error {
 		return err
 	}
 
+	n.mu.RLock()
+	senders := n.senders
+	n.mu.RUnlock()
+
 	for _, target := range targets {
-		if err := n.senders[target.Platform].send(ctx, target, e); err != nil {
+		sender, ok := senders[target.Platform]
+		if !ok {
+			continue
+		}
+		if err := sender.send(ctx, target, e); err != nil {
 			if n.deleter != nil && isInvalidToken(err) {
 				if delErr := n.deleter.DeletePushToken(ctx, target.Token); delErr != nil {
 					slog.Warn("remove push token", "err", delErr)

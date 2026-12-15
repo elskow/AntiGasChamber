@@ -24,10 +24,13 @@ type ReadingDTO struct {
 }
 
 type Device struct {
-	DeviceID string     `json:"deviceId"`
-	Status   string     `json:"status"`
-	LastSeen *Timestamp `json:"lastSeen,omitempty"`
-	LastPPM  *float64   `json:"lastPpm,omitempty"`
+	DeviceID  string     `json:"deviceId"`
+	Status    string     `json:"status"`
+	LastSeen  *Timestamp `json:"lastSeen,omitempty"`
+	LastPPM   *float64   `json:"lastPpm,omitempty"`
+	R0        float64    `json:"r0"`
+	Slope     float64    `json:"slope"`
+	Intercept float64    `json:"intercept"`
 }
 
 func (db *DB) DeviceCredentials(ctx context.Context) ([]DeviceCred, error) {
@@ -40,17 +43,43 @@ func (db *DB) DeviceCredentials(ctx context.Context) ([]DeviceCred, error) {
 	})
 }
 
+func (db *DB) DeviceSecret(ctx context.Context, deviceID string) (string, error) {
+	var secret string
+	err := db.QueryRowContext(ctx, `SELECT secret FROM devices WHERE id = ?`, deviceID).Scan(&secret)
+	return secret, err
+}
+
+func (db *DB) DeviceCalibration(ctx context.Context, deviceID string) (float64, float64, float64, error) {
+	var r0, slope, intercept float64
+	err := db.QueryRowContext(ctx,
+		`SELECT r0_calibration, lpg_slope_m, lpg_intercept_b FROM devices WHERE id = ?`,
+		deviceID).Scan(&r0, &slope, &intercept)
+	return r0, slope, intercept, err
+}
+
+func (db *DB) SetDeviceCalibration(ctx context.Context, deviceID string, r0, slope, intercept float64) (bool, error) {
+	result, err := db.ExecContext(ctx,
+		`UPDATE devices SET r0_calibration = ?, lpg_slope_m = ?, lpg_intercept_b = ? WHERE id = ?`,
+		r0, slope, intercept, deviceID)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
 func (db *DB) Devices(ctx context.Context) ([]Device, error) {
 	rows, err := db.QueryContext(ctx,
 		`SELECT d.id, d.status, d.last_seen,
-		        (SELECT ppm FROM readings r WHERE r.device_id = d.id ORDER BY received_at DESC LIMIT 1)
+		        (SELECT ppm FROM readings r WHERE r.device_id = d.id ORDER BY received_at DESC LIMIT 1),
+		        d.r0_calibration, d.lpg_slope_m, d.lpg_intercept_b
 		 FROM devices d
 		 ORDER BY CASE d.status WHEN 'alarm' THEN 0 WHEN 'online' THEN 1 ELSE 2 END, d.id`)
 	if err != nil {
 		return nil, err
 	}
 	return collect(rows, func(d *Device) []any {
-		return []any{&d.DeviceID, &d.Status, &d.LastSeen, &d.LastPPM}
+		return []any{&d.DeviceID, &d.Status, &d.LastSeen, &d.LastPPM, &d.R0, &d.Slope, &d.Intercept}
 	})
 }
 

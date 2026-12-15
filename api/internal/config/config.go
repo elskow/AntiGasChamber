@@ -2,7 +2,9 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -10,32 +12,36 @@ import (
 )
 
 type Config struct {
-	TokenSecret   string `env:"AGC_TOKEN_SECRET"`
-	TokenHours    int    `env:"AGC_TOKEN_HOURS" envDefault:"24"`
-	HTTPAddress   string `env:"AGC_HTTP_ADDRESS" envDefault:":8080"`
-	MQTTBrokerURL string `env:"AGC_MQTT_BROKER_URL" envDefault:"tcp://127.0.0.1:1883"`
-	MQTTRestAPI   string `env:"AGC_MQTT_REST_API" envDefault:"http://127.0.0.1:18083"`
-	MQTTRestKey   string `env:"AGC_MQTT_REST_KEY"`
-	MQTTRestPass  string `env:"AGC_MQTT_REST_PASS"`
-	BackendUser   string `env:"AGC_BACKEND_USER" envDefault:"backend"`
-	BackendPass   string `env:"AGC_BACKEND_PASSWORD" envDefault:"backend-inline-dev"`
-	DatabasePath  string `env:"AGC_DATABASE" envDefault:"agc.db"`
-	ProvisionCode string `env:"AGC_PROVISION_CODE"`
-
-	MinAlertInterval time.Duration `env:"AGC_MIN_ALERT_INTERVAL" envDefault:"10m"`
-	ReadingRetention time.Duration `env:"AGC_READING_RETENTION" envDefault:"720h"`
-
-	FCMProjectID string `env:"AGC_FCM_PROJECT_ID"`
-
-	APNSKeyPath    string `env:"AGC_APNS_KEY_PATH"`
-	APNSKeyID      string `env:"AGC_APNS_KEY_ID"`
-	APNSTeamID     string `env:"AGC_APNS_TEAM_ID"`
-	APNSBundleID   string `env:"AGC_APNS_BUNDLE_ID" envDefault:"org.unesa.agc.AntiGasChamber"`
-	APNSProduction bool   `env:"AGC_APNS_PRODUCTION"`
+	TokenSecret       string `env:"AGC_TOKEN_SECRET"`
+	TokenHours        int    `env:"AGC_TOKEN_HOURS" envDefault:"24"`
+	HTTPAddress       string `env:"AGC_HTTP_ADDRESS" envDefault:":8080"`
+	MQTTListenAddress string `env:"AGC_MQTT_LISTEN_ADDRESS" envDefault:":1883"`
+	MQTTPublicHost    string `env:"AGC_MQTT_PUBLIC_HOST"`
+	MQTTPublicPort    int    `env:"AGC_MQTT_PUBLIC_PORT"`
+	DatabasePath      string `env:"AGC_DATABASE" envDefault:"agc.db"`
 }
 
 func (c Config) TokenTTL() time.Duration {
 	return time.Duration(c.TokenHours) * time.Hour
+}
+
+func (c Config) PublicMQTT() (string, int) {
+	host := c.MQTTPublicHost
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	port := c.MQTTPublicPort
+	if port == 0 {
+		if _, raw, err := net.SplitHostPort(c.MQTTListenAddress); err == nil {
+			if value, convErr := strconv.Atoi(raw); convErr == nil {
+				port = value
+			}
+		}
+	}
+	if port == 0 {
+		port = 1883
+	}
+	return host, port
 }
 
 func Load(dotenvPaths ...string) (Config, error) {

@@ -16,11 +16,21 @@ data class LoginResponse(
 data class PushTokenRequest(val token: String, val platform: String)
 
 @Serializable
+data class DeviceCalibrationDto(
+    @SerialName("r0") val r0: Double,
+    @SerialName("slope") val slope: Double,
+    @SerialName("intercept") val intercept: Double,
+)
+
+@Serializable
 data class DeviceDto(
     @SerialName("deviceId") val deviceId: String,
     @SerialName("status") val status: String,
     @SerialName("lastSeen") val lastSeen: String? = null,
     @SerialName("lastPpm") val lastPpm: Double? = null,
+    @SerialName("r0") val r0: Double = 0.98,
+    @SerialName("slope") val slope: Double = -0.473,
+    @SerialName("intercept") val intercept: Double = 1.413,
 )
 
 @Serializable
@@ -49,6 +59,8 @@ data class ProvisionDeviceRequest(
 
 @Serializable
 data class MqttInfo(
+    @SerialName("host") val host: String = "",
+    @SerialName("port") val port: Int = 1883,
     @SerialName("username") val username: String,
     @SerialName("topic") val topic: String,
 )
@@ -64,7 +76,23 @@ data class ProvisionDeviceResponse(
 data class RegisterRequest(
     @SerialName("email") val email: String,
     @SerialName("password") val password: String,
-    @SerialName("code") val code: String,
+)
+
+@Serializable
+data class SettingsDto(
+    @SerialName("warningPpm") val warningPpm: Double = 200.0,
+    @SerialName("alarmPpm") val alarmPpm: Double = 800.0,
+    @SerialName("clearMarginPpm") val clearMarginPpm: Double = 100.0,
+    @SerialName("confirmations") val confirmations: Int = 3,
+    @SerialName("minAlertIntervalMinutes") val minAlertIntervalMinutes: Int = 10,
+    @SerialName("readingRetentionDays") val readingRetentionDays: Int = 30,
+    @SerialName("offlineTimeoutSeconds") val offlineTimeoutSeconds: Int = 90,
+    @SerialName("apnsKeyPath") val apnsKeyPath: String = "",
+    @SerialName("apnsKeyId") val apnsKeyId: String = "",
+    @SerialName("apnsTeamId") val apnsTeamId: String = "",
+    @SerialName("apnsBundleId") val apnsBundleId: String = "org.unesa.agc.AntiGasChamber",
+    @SerialName("apnsProduction") val apnsProduction: Boolean = false,
+    @SerialName("fcmProjectId") val fcmProjectId: String = "",
 )
 
 @Serializable

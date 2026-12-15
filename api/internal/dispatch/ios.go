@@ -11,7 +11,7 @@ import (
 	"github.com/sideshow/apns2/token"
 
 	"github.com/unesa/agc/internal/alert"
-	"github.com/unesa/agc/internal/config"
+	"github.com/unesa/agc/internal/settings"
 )
 
 type iOSSender struct {
@@ -22,7 +22,7 @@ type iOSSender struct {
 	production bool
 }
 
-func newIOSSender(cfg config.Config) sender {
+func newIOSSender(cfg settings.Settings) sender {
 	return iOSSender{
 		keyPath:    cfg.APNSKeyPath,
 		keyID:      cfg.APNSKeyID,

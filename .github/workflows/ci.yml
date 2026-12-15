@@ -6,8 +6,32 @@ on:
   pull_request:
 
 jobs:
+  web:
+    name: Web console
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Build
+        run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: api/internal/webui/dist
+
   api:
     name: Go backend
+    needs: web
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,6 +43,11 @@ jobs:
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: api/internal/webui/dist
 
       - name: Build
         run: go build ./...
@@ -48,3 +77,13 @@ jobs:
 
       - name: Test
         run: ./kotlin test
+
+  docker:
+    name: Docker image
+    needs: [web, api]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t antigaschamber:ci .

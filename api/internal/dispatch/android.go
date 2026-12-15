@@ -18,7 +18,7 @@ type androidSender struct {
 
 func newAndroidSender(projectID string) sender {
 	if projectID == "" {
-		slog.Warn("fcm dry-run: AGC_FCM_PROJECT_ID not set")
+		slog.Warn("fcm dry-run: project ID not set")
 		return androidSender{}
 	}
 

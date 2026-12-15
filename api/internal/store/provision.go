@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 )
+
+var ErrDeviceExists = errors.New("device already exists")
 
 type ProvisionedDevice struct {
 	DeviceID string
@@ -20,6 +23,9 @@ func (db *DB) ProvisionDevice(ctx context.Context, deviceID string) (Provisioned
 	)
 
 	if err != nil {
+		if UniqueViolation(err) {
+			return ProvisionedDevice{}, ErrDeviceExists
+		}
 		return ProvisionedDevice{}, err
 	}
 
