@@ -10,6 +10,8 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #define DEVICE_ID "AGC-001"
 
@@ -58,6 +60,7 @@ const unsigned long SILENCE_TIMEOUT_MS = 120000UL;
 const unsigned long MQTT_RETRY_MS = 5000UL;
 const unsigned long WIFI_RETRY_MS = 10000UL;
 const unsigned long WIFI_PROVISION_TIMEOUT_MS = 20000UL;
+const uint16_t MQTT_SOCKET_TIMEOUT_SECONDS = 2;
 
 const char *NTP_SERVER = "pool.ntp.org";
 
@@ -90,21 +93,21 @@ struct ProvisionMessage
 
 DeviceConfig config;
 
-int wifiStatus = 0;
-int mqttStatus = 0;
+volatile int wifiStatus = 0;
+volatile int mqttStatus = 0;
 
 float gasBuffer[MQ2_OVERSAMPLE];
 int gasIndex = 0;
 bool gasBufferFull = false;
 double gasSum = 0.0;
-float gasValue = 0.0f;
+volatile float gasValue = 0.0f;
 unsigned long lastGasSampleAt = 0;
-float alarmPpm = DEFAULT_ALARM_PPM;
-float clearPpm = DEFAULT_CLEAR_PPM;
-int alertConfirmations = DEFAULT_ALERT_CONFIRMATIONS;
-float r0Calibration = DEFAULT_R0_CALIBRATION;
-float lpgSlopeM = DEFAULT_LPG_SLOPE_M;
-float lpgInterceptB = DEFAULT_LPG_INTERCEPT_B;
+volatile float alarmPpm = DEFAULT_ALARM_PPM;
+volatile float clearPpm = DEFAULT_CLEAR_PPM;
+volatile int alertConfirmations = DEFAULT_ALERT_CONFIRMATIONS;
+volatile float r0Calibration = DEFAULT_R0_CALIBRATION;
+volatile float lpgSlopeM = DEFAULT_LPG_SLOPE_M;
+volatile float lpgInterceptB = DEFAULT_LPG_INTERCEPT_B;
 
 float distBuffer[DIST_FILTER_SIZE];
 int distIndex = 0;
@@ -122,7 +125,7 @@ unsigned long lastStateEvalAt = 0;
 
 bool silenced = false;
 unsigned long silencedAt = 0;
-bool warmupDone = false;
+volatile bool warmupDone = false;
 
 bool lastRawButton = HIGH;
 bool stableButton = HIGH;
@@ -139,8 +142,9 @@ WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 Adafruit_SSD1306 oled(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
-bool provisionMode = false;
+volatile bool provisionMode = false;
 bool provisionConfigured = false;
+bool networkTaskStarted = false;
 unsigned long provisionFinishedAt = 0;
 String setupApName;
 String setupCode;
@@ -153,6 +157,8 @@ QueueHandle_t provisionQueue = nullptr;
 NimBLEServer *bleServer = nullptr;
 NimBLECharacteristic *bleWriteCharacteristic = nullptr;
 NimBLECharacteristic *bleStatusCharacteristic = nullptr;
+
+void startNetworkTask();
 
 static const char PORTAL_HTML[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en">
@@ -738,6 +744,7 @@ void stopProvisioning()
   WiFi.mode(WIFI_STA);
   wifiStatus = WiFi.status() == WL_CONNECTED ? 1 : 0;
   display();
+  startNetworkTask();
 }
 
 bool applyProvisioningConfig(const DeviceConfig &candidate)
@@ -886,10 +893,11 @@ void maintainWifi(unsigned long now)
   if (WiFi.status() == WL_CONNECTED)
   {
     wifiStatus = 1;
+    lastWifiAttempt = 0;
     return;
   }
   wifiStatus = 0;
-  if (now - lastWifiAttempt < WIFI_RETRY_MS)
+  if (lastWifiAttempt != 0 && now - lastWifiAttempt < WIFI_RETRY_MS)
     return;
   lastWifiAttempt = now;
   Serial.println("[Wi-Fi] reconnecting...");
@@ -918,11 +926,12 @@ void maintainMqtt(unsigned long now, bool force)
     mqttClient.loop();
     if (mqttStatus == 0)
       mqttStatus = 1;
+    lastMqttAttempt = 0;
     return;
   }
 
   mqttStatus = 0;
-  if (!force && now - lastMqttAttempt < MQTT_RETRY_MS)
+  if (!force && lastMqttAttempt != 0 && now - lastMqttAttempt < MQTT_RETRY_MS)
     return;
   lastMqttAttempt = now;
 
@@ -972,6 +981,35 @@ void publishTelemetry()
   }
 }
 
+void networkTask(void *parameter)
+{
+  (void)parameter;
+  for (;;)
+  {
+    unsigned long now = millis();
+    maintainWifi(now);
+    maintainMqtt(now, false);
+    if (mqttClient.connected() && warmupDone && now - lastTelemetryAt >= TELEMETRY_INTERVAL_MS)
+    {
+      lastTelemetryAt = now;
+      publishTelemetry();
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
+void startNetworkTask()
+{
+  if (networkTaskStarted)
+    return;
+  if (xTaskCreate(networkTask, "agc-net", 8192, nullptr, 1, nullptr) == pdPASS)
+  {
+    networkTaskStarted = true;
+    return;
+  }
+  Serial.println("[Task] network task failed to start");
+}
+
 void setup()
 {
   Serial.begin(115200);
@@ -1004,6 +1042,7 @@ void setup()
   clientId = String("agc-") + DEVICE_ID + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   mqttClient.setBufferSize(256);
   mqttClient.setKeepAlive(15);
+  mqttClient.setSocketTimeout(MQTT_SOCKET_TIMEOUT_SECONDS);
   mqttClient.setCallback(mqttCallback);
 
   if (forceSetup || !hasConfig())
@@ -1013,23 +1052,9 @@ void setup()
   }
 
   WiFi.mode(WIFI_STA);
-  WiFi.begin(config.wifiSsid.c_str(), config.wifiPassword.c_str());
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 20)
-  {
-    delay(250);
-    Serial.print(".");
-    attempts++;
-  }
-  wifiStatus = WiFi.status() == WL_CONNECTED ? 1 : 0;
-  lastWifiAttempt = millis();
-  Serial.println(WiFi.status() == WL_CONNECTED
-                     ? "\n[Wi-Fi] connected, IP: " + WiFi.localIP().toString()
-                     : "\n[Wi-Fi] offline, local detection stays active");
-
   configTime(0, 0, NTP_SERVER);
   display();
-  maintainMqtt(millis(), true);
+  startNetworkTask();
 }
 
 void loop()
@@ -1060,9 +1085,6 @@ void loop()
     return;
   }
 
-  maintainWifi(now);
-  maintainMqtt(now, false);
-
   if (now - lastDistanceAt >= DIST_SAMPLE_INTERVAL_MS)
   {
     lastDistanceAt = now;
@@ -1082,12 +1104,6 @@ void loop()
   updateGasState(now);
   updateSilence(now);
   updateBuzzer();
-
-  if (warmupDone && now - lastTelemetryAt >= TELEMETRY_INTERVAL_MS)
-  {
-    lastTelemetryAt = now;
-    publishTelemetry();
-  }
 
   if (now - lastDisplayAt >= DISPLAY_INTERVAL_MS)
   {
