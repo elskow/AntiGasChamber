@@ -72,11 +72,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build (Android + iOS targets)
-        run: ./kotlin build
+      - name: Build (shared iOS targets + Android app)
+        run: ./kotlin build -m shared -m androidApp
 
       - name: Test
-        run: ./kotlin test
+        run: ./kotlin test -m shared -m androidApp
 
   docker:
     name: Docker image
