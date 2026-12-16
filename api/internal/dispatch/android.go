@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
+	"google.golang.org/api/option"
 
 	"github.com/unesa/agc/internal/alert"
 )
@@ -16,14 +18,20 @@ type androidSender struct {
 	client *messaging.Client
 }
 
-func newAndroidSender(projectID string) sender {
+func newAndroidSender(projectID, credentialsPath string) sender {
 	if projectID == "" {
 		slog.Warn("fcm dry-run: project ID not set")
 		return androidSender{}
 	}
 
+	var opts []option.ClientOption
+	if credentialsPath != "" {
+		if info, err := os.Stat(credentialsPath); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			opts = append(opts, option.WithAuthCredentialsFile(option.ServiceAccount, credentialsPath))
+		}
+	}
 	ctx := context.Background()
-	app, err := firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID})
+	app, err := firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, opts...)
 	if err != nil {
 		slog.Warn("fcm dry-run: init failed", "err", err)
 		return androidSender{}

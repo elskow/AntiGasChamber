@@ -16,5 +16,6 @@ api/agc.db
 api/.env
 google-services.json
 sa.json
+secrets/
 node_modules/
 dist/

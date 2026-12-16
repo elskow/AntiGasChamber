@@ -75,6 +75,11 @@ export interface Settings {
   fcmProjectId: string;
 }
 
+export interface FirebaseServiceAccountStatus {
+  configured: boolean;
+  projectId?: string;
+}
+
 export interface Paged<T> {
   items: T[];
   next?: string | null;
@@ -150,7 +155,7 @@ async function request<T>(
   onUnauthorized?: () => void,
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body !== undefined) {
+  if (init.body !== undefined && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {
@@ -280,6 +285,25 @@ export class AgcClient {
 
   updateSettings(settings: Settings): Promise<Settings> {
     return this.send<Settings>('/settings', 'PUT', settings);
+  }
+
+  firebaseServiceAccountStatus(): Promise<FirebaseServiceAccountStatus> {
+    return this.send<FirebaseServiceAccountStatus>('/settings/firebase-service-account');
+  }
+
+  uploadFirebaseServiceAccount(file: File): Promise<FirebaseServiceAccountStatus> {
+    const body = new FormData();
+    body.append('file', file);
+    return request<FirebaseServiceAccountStatus>(
+      '/settings/firebase-service-account',
+      { method: 'POST', body },
+      this.token,
+      this.onUnauthorized,
+    );
+  }
+
+  removeFirebaseServiceAccount(): Promise<FirebaseServiceAccountStatus> {
+    return this.send<FirebaseServiceAccountStatus>('/settings/firebase-service-account', 'DELETE');
   }
 
   createUser(email: string, password: string): Promise<{ token: string; userId: number }> {

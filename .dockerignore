@@ -24,3 +24,5 @@ api/agc.db-wal
 api/.env
 google-services.json
 sa.json
+secrets
+api/secrets

@@ -14,6 +14,7 @@ import (
 	"github.com/unesa/agc/internal/alert"
 	"github.com/unesa/agc/internal/auth"
 	"github.com/unesa/agc/internal/config"
+	"github.com/unesa/agc/internal/credentials"
 	"github.com/unesa/agc/internal/dispatch"
 	"github.com/unesa/agc/internal/httpapi"
 	"github.com/unesa/agc/internal/live"
@@ -58,7 +59,8 @@ func main() {
 	hub := live.NewHub()
 	initialSettings := settingsManager.Get()
 	engine := alert.NewEngine(db, alertConfig(initialSettings))
-	notifier := dispatch.New(initialSettings, db, db)
+	firebaseCredentials := credentials.NewFirebaseStore(cfg.DatabasePath)
+	notifier := dispatch.New(initialSettings, db, db, firebaseCredentials.Path())
 	engine.OnAlert(func(e alert.Event) {
 		hub.BroadcastAlert(e)
 		if err := notifier.Send(ctx, e); err != nil {
@@ -159,7 +161,7 @@ func main() {
 		os.Exit(1)
 	}
 	mqttHost, mqttPort := cfg.PublicMQTT()
-	apiHandler := httpapi.New(db, auth.NewLogin(db, tokens), tokens, hub.Handler(tokens), pipeline, httpapi.MQTTEndpoint{Host: mqttHost, Port: mqttPort}, settingsManager, syncDeviceConfig)
+	apiHandler := httpapi.New(db, auth.NewLogin(db, tokens), tokens, hub.Handler(tokens), pipeline, httpapi.MQTTEndpoint{Host: mqttHost, Port: mqttPort}, settingsManager, syncDeviceConfig, firebaseCredentials)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" || r.URL.Path == "/ws" || r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 			apiHandler.ServeHTTP(w, r)

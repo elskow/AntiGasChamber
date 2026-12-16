@@ -167,6 +167,9 @@ export function SettingsPage({ client, notify }: SettingsPageProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [fcmCredentialConfigured, setFcmCredentialConfigured] = useState(false);
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialError, setCredentialError] = useState<string | null>(null);
 
   const load = async (silent = false) => {
     if (silent) {
@@ -176,8 +179,12 @@ export function SettingsPage({ client, notify }: SettingsPageProps) {
     }
     setError(null);
     try {
-      const next = await client.settings();
+      const [next, credential] = await Promise.all([
+        client.settings(),
+        client.firebaseServiceAccountStatus(),
+      ]);
       setForm(toForm(next));
+      setFcmCredentialConfigured(credential.configured);
     } catch (loadError) {
       setError(friendlyError(loadError));
     } finally {
@@ -215,6 +222,50 @@ export function SettingsPage({ client, notify }: SettingsPageProps) {
       setActionError(friendlyError(saveError));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const uploadFirebaseCredential = async (file: File) => {
+    if (credentialBusy) {
+      return;
+    }
+    setCredentialBusy(true);
+    setCredentialError(null);
+    try {
+      const uploaded = await client.uploadFirebaseServiceAccount(file);
+      const next = await client.settings();
+      setForm(toForm(next));
+      setFcmCredentialConfigured(uploaded.configured);
+      notify(
+        'success',
+        'Service account uploaded',
+        `FCM project ${uploaded.projectId ?? next.fcmProjectId} is configured.`,
+      );
+    } catch (uploadError) {
+      setCredentialError(friendlyError(uploadError));
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
+  const removeFirebaseCredential = async () => {
+    if (credentialBusy) {
+      return;
+    }
+    setCredentialBusy(true);
+    setCredentialError(null);
+    try {
+      await client.removeFirebaseServiceAccount();
+      setFcmCredentialConfigured(false);
+      notify(
+        'success',
+        'Service account removed',
+        'FCM falls back to backend environment credentials or dry-run mode.',
+      );
+    } catch (removeError) {
+      setCredentialError(friendlyError(removeError));
+    } finally {
+      setCredentialBusy(false);
     }
   };
 
@@ -385,8 +436,9 @@ export function SettingsPage({ client, notify }: SettingsPageProps) {
             <h2 className="agc-settings-section-title">Push notifications</h2>
             <p className="agc-settings-section-copy">
               Leave a provider blank to keep it in dry-run mode, which logs deliveries instead of
-              sending them. Provider settings are stored in SQLite; the APNs key file stays on the
-              backend host.
+              sending them. Upload the Firebase service account JSON to enable FCM HTTP v1; it is
+              stored on the backend data volume and the project ID is filled automatically. The
+              APNs key file stays on the backend host.
             </p>
             <div className="agc-settings-grid">
               <TextInput
@@ -425,12 +477,64 @@ export function SettingsPage({ client, notify }: SettingsPageProps) {
               <TextInput
                 id="settings-fcm-project-id"
                 labelText="FCM project ID"
-                helperText="Firebase project ID using application-default credentials on the backend host."
+                helperText="Set automatically when a service account JSON is uploaded; falls back to backend application-default credentials."
                 value={form.fcmProjectId}
                 invalid={Boolean(result.errors.fcmProjectId)}
                 invalidText={result.errors.fcmProjectId}
                 onChange={(event) => update('fcmProjectId', event.target.value)}
               />
+              <div className="agc-settings-upload">
+                <div className="agc-settings-upload-header">
+                  <label className="agc-settings-upload-label" htmlFor="settings-fcm-service-account">
+                    Firebase service account JSON
+                  </label>
+                  <span
+                    className={`agc-settings-upload-status${fcmCredentialConfigured ? ' is-configured' : ''}`}
+                  >
+                    {fcmCredentialConfigured ? 'Configured' : 'Not uploaded'}
+                  </span>
+                </div>
+                <p className="agc-settings-upload-help">
+                  Upload the Firebase service account JSON to enable FCM HTTP v1. It is saved in
+                  the backend data volume and the project ID is filled automatically. The private
+                  key is never returned to the browser.
+                </p>
+                <div className="agc-settings-upload-actions">
+                  <input
+                    id="settings-fcm-service-account"
+                    className="agc-settings-file-input"
+                    type="file"
+                    accept=".json,application/json"
+                    disabled={credentialBusy}
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = '';
+                      if (file) {
+                        void uploadFirebaseCredential(file);
+                      }
+                    }}
+                  />
+                  {fcmCredentialConfigured ? (
+                    <Button
+                      kind="danger--tertiary"
+                      size="sm"
+                      disabled={credentialBusy}
+                      onClick={() => void removeFirebaseCredential()}
+                    >
+                      {credentialBusy ? 'Working…' : 'Remove service account'}
+                    </Button>
+                  ) : null}
+                </div>
+                {credentialError ? (
+                  <InlineNotification
+                    className="agc-notification"
+                    kind="error"
+                    title="Service account was not updated"
+                    subtitle={credentialError}
+                    lowContrast
+                  />
+                ) : null}
+              </div>
             </div>
             <Toggle
               id="settings-apns-production"

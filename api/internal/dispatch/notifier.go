@@ -29,29 +29,31 @@ type sender interface {
 }
 
 type Notifier struct {
-	mu      sync.RWMutex
-	tokens  TokenSource
-	senders map[string]sender
-	deleter TokenDeleter
+	mu                      sync.RWMutex
+	tokens                  TokenSource
+	senders                 map[string]sender
+	deleter                 TokenDeleter
+	firebaseCredentialsPath string
 }
 
-func New(cfg settings.Settings, tokens TokenSource, deleter TokenDeleter) *Notifier {
+func New(cfg settings.Settings, tokens TokenSource, deleter TokenDeleter, firebaseCredentialsPath string) *Notifier {
 	return &Notifier{
-		tokens:  tokens,
-		deleter: deleter,
-		senders: sendersFromSettings(cfg),
+		tokens:                  tokens,
+		deleter:                 deleter,
+		firebaseCredentialsPath: firebaseCredentialsPath,
+		senders:                 sendersFromSettings(cfg, firebaseCredentialsPath),
 	}
 }
 
-func sendersFromSettings(cfg settings.Settings) map[string]sender {
+func sendersFromSettings(cfg settings.Settings, firebaseCredentialsPath string) map[string]sender {
 	return map[string]sender{
-		"android": newAndroidSender(cfg.FCMProjectID),
+		"android": newAndroidSender(cfg.FCMProjectID, firebaseCredentialsPath),
 		"ios":     newIOSSender(cfg),
 	}
 }
 
 func (n *Notifier) UpdateSettings(cfg settings.Settings) {
-	senders := sendersFromSettings(cfg)
+	senders := sendersFromSettings(cfg, n.firebaseCredentialsPath)
 	n.mu.Lock()
 	n.senders = senders
 	n.mu.Unlock()

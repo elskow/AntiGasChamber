@@ -40,7 +40,7 @@ func TestSendRemovesInvalidToken(t *testing.T) {
 		{Token: "alive", Platform: "ios"},
 	}}
 	deleter := &fakeDeleter{}
-	n := New(settings.Defaults(), tokens, deleter)
+	n := New(settings.Defaults(), tokens, deleter, "")
 	n.senders = map[string]sender{
 		"android": fakeSender{err: errors.New("registration token is not valid")},
 		"ios":     fakeSender{err: nil},
@@ -59,7 +59,7 @@ func TestSendKeepsValidTokenOnOtherErrors(t *testing.T) {
 		{Token: "flaky", Platform: "android"},
 	}}
 	deleter := &fakeDeleter{}
-	n := New(settings.Defaults(), tokens, deleter)
+	n := New(settings.Defaults(), tokens, deleter, "")
 	n.senders = map[string]sender{
 		"android": fakeSender{err: errors.New("connection timeout")},
 	}

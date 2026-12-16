@@ -8,6 +8,7 @@ import (
 
 	"github.com/unesa/agc/internal/alert"
 	"github.com/unesa/agc/internal/auth"
+	"github.com/unesa/agc/internal/credentials"
 	"github.com/unesa/agc/internal/mqtt"
 	"github.com/unesa/agc/internal/settings"
 	"github.com/unesa/agc/internal/store"
@@ -41,26 +42,28 @@ type MQTTEndpoint struct {
 }
 
 type Server struct {
-	store            Store
-	login            *auth.Login
-	tokens           *auth.Token
-	live             http.Handler
-	injector         Injector
-	mqttEndpoint     MQTTEndpoint
-	settings         *settings.Manager
-	syncDeviceConfig func(deviceID string, present bool)
+	store               Store
+	login               *auth.Login
+	tokens              *auth.Token
+	live                http.Handler
+	injector            Injector
+	mqttEndpoint        MQTTEndpoint
+	settings            *settings.Manager
+	syncDeviceConfig    func(deviceID string, present bool)
+	firebaseCredentials *credentials.FirebaseStore
 }
 
-func New(store Store, login *auth.Login, tokens *auth.Token, live http.Handler, injector Injector, mqttEndpoint MQTTEndpoint, settingsManager *settings.Manager, syncDeviceConfig func(deviceID string, present bool)) http.Handler {
+func New(store Store, login *auth.Login, tokens *auth.Token, live http.Handler, injector Injector, mqttEndpoint MQTTEndpoint, settingsManager *settings.Manager, syncDeviceConfig func(deviceID string, present bool), firebaseCredentials *credentials.FirebaseStore) http.Handler {
 	s := Server{
-		store:            store,
-		login:            login,
-		tokens:           tokens,
-		live:             live,
-		injector:         injector,
-		mqttEndpoint:     mqttEndpoint,
-		settings:         settingsManager,
-		syncDeviceConfig: syncDeviceConfig,
+		store:               store,
+		login:               login,
+		tokens:              tokens,
+		live:                live,
+		injector:            injector,
+		mqttEndpoint:        mqttEndpoint,
+		settings:            settingsManager,
+		syncDeviceConfig:    syncDeviceConfig,
+		firebaseCredentials: firebaseCredentials,
 	}
 	return s.routes()
 }
@@ -102,6 +105,9 @@ func (s Server) routes() http.Handler {
 	protected.HandleFunc("POST /api/v1/push-tokens", s.registerToken)
 	protected.HandleFunc("GET /api/v1/settings", s.getSettings)
 	protected.HandleFunc("PUT /api/v1/settings", s.updateSettings)
+	protected.HandleFunc("GET /api/v1/settings/firebase-service-account", s.firebaseServiceAccountStatus)
+	protected.HandleFunc("POST /api/v1/settings/firebase-service-account", s.uploadFirebaseServiceAccount)
+	protected.HandleFunc("DELETE /api/v1/settings/firebase-service-account", s.deleteFirebaseServiceAccount)
 	protected.HandleFunc("GET /api/v1/users", s.listUsers)
 	protected.HandleFunc("DELETE /api/v1/users/{userID}", s.deleteUser)
 	protected.HandleFunc("PATCH /api/v1/users/{userID}/password", s.resetPassword)

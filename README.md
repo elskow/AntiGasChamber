@@ -37,7 +37,8 @@ docker run --rm -p 8080:8080 -p 1883:1883 \
   -e AGC_MQTT_PUBLIC_HOST=192.168.1.50 \
   antigaschamber
 ```
-Open `http://localhost:8080` for the console. Set `AGC_MQTT_PUBLIC_HOST` to the LAN address reachable by ESP32 nodes. GitHub Actions builds the image on pushes and pull requests without pushing it to a registry.
+Open `http://localhost:8080` for the console. Set `AGC_MQTT_PUBLIC_HOST` to the LAN address reachable by ESP32 nodes. GitHub Actions builds the image on pushes and pull requests and publishes `ghcr.io/<owner>/<repo>` from `main`.
+Upload the Firebase service account JSON under Settings -> Push notifications to configure FCM; it is stored in the `/data` volume and the project ID is filled automatically. FCM falls back to `GOOGLE_APPLICATION_CREDENTIALS` when no uploaded file exists.
 
 ### Backend MQTT
 The Go backend runs its own MQTT broker on `AGC_MQTT_LISTEN_ADDRESS` (default `:1883`) in the same process as the HTTP API. No external EMQX instance is required.

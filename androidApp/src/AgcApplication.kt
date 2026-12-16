@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -59,7 +60,18 @@ class AgcApplication : Application() {
             Json.parseToJsonElement(stream.bufferedReader().readText()).jsonObject
         }
         val project = json["project_info"]!!.jsonObject
-        val client = json["client"]!!.jsonArray.first().jsonObject
+        val clients = json["client"]!!.jsonArray
+        val client = clients
+            .map { it.jsonObject }
+            .firstOrNull { entry ->
+                entry["client_info"]
+                    ?.jsonObject
+                    ?.get("android_client_info")
+                    ?.jsonObject
+                    ?.get("package_name")
+                    ?.jsonPrimitive
+                    ?.contentOrNull == packageName
+            } ?: clients.first().jsonObject
         val options = FirebaseOptions.Builder()
             .setApiKey(client["api_key"]!!.jsonArray.first().jsonObject["current_key"]!!.jsonPrimitive.content)
             .setApplicationId(client["client_info"]!!.jsonObject["mobilesdk_app_id"]!!.jsonPrimitive.content)
